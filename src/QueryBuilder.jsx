@@ -1,25 +1,25 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 
-// ─── THEME ────────────────────────────────────────────────────────────────────
+// ─── THEME ─────────────────────────────────────────────────────────────────────
 const T = {
-  bg: "#080b0f",
-  surface: "#0e1218",
-  surface2: "#141a22",
-  surface3: "#1a2230",
-  border: "#1c2535",
-  border2: "#243040",
-  accent: "#00e5ff",
-  accentDim: "rgba(0,229,255,0.10)",
-  accentGlow: "rgba(0,229,255,0.22)",
-  green: "#00d68f",
-  amber: "#ffb800",
-  red: "#ff4757",
-  purple: "#a78bfa",
-  text: "#e2eaf5",
-  text2: "#8899aa",
-  text3: "#3d5066",
+  bg: "#0B0D11",
+  surface: "#14171F",
+  surface2: "#1D212B",
+  surface3: "#272D3A",
+  border: "#282E3E",
+  border2: "#3A4356",
+  accent: "#3B82F6",
+  accentDim: "rgba(59, 130, 246, 0.12)",
+  accentGlow: "rgba(59, 130, 246, 0.25)",
+  green: "#10B981",
+  amber: "#F59E0B",
+  red: "#EF4444",
+  purple: "#8B5CF6",
+  text: "#F3F4F6",
+  text2: "#9CA3AF",
+  text3: "#6B7280",
   mono: "'JetBrains Mono','Fira Code',monospace",
-  sans: "'Syne',sans-serif",
+  sans: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
 };
 
 // ─── STATIC DATA ──────────────────────────────────────────────────────────────
@@ -60,13 +60,11 @@ const INITIAL_EDGES = [
 
 function uid() { return Math.random().toString(36).slice(2,8); }
 
-// Bezier path between two canvas-space points
 function bez(x1,y1,x2,y2) {
   const dx = Math.max(Math.abs(x2-x1)*0.5, 60);
   return `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
 }
 
-// Node geometry constants
 const NODE_HEADER_H = 44;
 const FIELD_H       = 30;
 const NODE_WIDTH    = 224;
@@ -76,7 +74,6 @@ function nodeHeight(tableId, db) {
   return NODE_HEADER_H + fields.length * FIELD_H + 8;
 }
 
-// Port position in canvas-space — no DOM needed
 function portPos(node, fieldName, side) {
   const fields = DB_SOURCES[node.db]?.tables[node.id]?.fields ?? [];
   const idx = fields.findIndex(f => f.name === fieldName);
@@ -91,9 +88,10 @@ const edgeColor = t =>
   t === "LEFT" ? T.green : t === "RIGHT" ? T.purple : t === "FULL" ? "#f97316" : T.accent;
 
 // ─── DB SIDEBAR GROUP ─────────────────────────────────────────────────────────
-function DbGroup({ dbKey, db, nodes, onAdd }) {
+function DbGroup({ dbKey, db, nodes, onAdd, onDragStart }) {
   const [open, setOpen] = useState(dbKey === "production");
   const onCanvas = name => nodes.some(n => n.id === name);
+
   return (
     <div style={{ marginBottom: 2 }}>
       <div
@@ -104,7 +102,7 @@ function DbGroup({ dbKey, db, nodes, onAdd }) {
       >
         <div style={{ width:8,height:8,borderRadius:"50%",background:db.color,boxShadow:`0 0 6px ${db.color}`,flexShrink:0 }}/>
         <div style={{ flex:1 }}>
-          <div style={{ fontSize:13,fontWeight:700 }}>{db.label}</div>
+          <div style={{ fontSize:13,fontWeight:600 }}>{db.label}</div>
           <div style={{ fontSize:10,color:T.text3,fontFamily:T.mono }}>{db.type}</div>
         </div>
         <div style={{ fontSize:9,color:T.text3,transform:open?"rotate(90deg)":"",transition:"transform 0.2s" }}>▶</div>
@@ -115,14 +113,25 @@ function DbGroup({ dbKey, db, nodes, onAdd }) {
             const active = onCanvas(tbl);
             return (
               <div key={tbl}
+                draggable={!active}
+                onDragStart={active ? undefined : (e) => onDragStart(e, tbl, dbKey)}
                 onClick={() => !active && onAdd(tbl, dbKey)}
-                style={{ display:"flex",alignItems:"center",gap:8,padding:"6px 10px",borderRadius:7,cursor:active?"default":"pointer",margin:"2px 0",
-                  background:active ? T.accentDim : "transparent",
+                style={{
+                  display:"flex", alignItems:"center", gap:8,
+                  padding:"6px 10px", borderRadius:7, cursor: active ? "default" : "grab",
+                  margin:"2px 0",
+                  background: active ? T.accentDim : "transparent",
                   border:`1px solid ${active ? T.accentGlow : "transparent"}`,
-                  transition:"all 0.15s" }}
+                  transition:"all 0.15s",
+                  userSelect:"none",
+                }}
                 onMouseEnter={e => { if (!active) e.currentTarget.style.background = T.surface2; }}
                 onMouseLeave={e => { if (!active) e.currentTarget.style.background = active ? T.accentDim : "transparent"; }}
               >
+                {/* drag handle icon */}
+                {!active && (
+                  <span style={{ fontSize:10, color:T.text3, cursor:"grab", flexShrink:0 }}>⠿</span>
+                )}
                 <span style={{ fontSize:11,color:active?T.accent:T.text3 }}>⊞</span>
                 <span style={{ fontSize:12.5,flex:1,color:active?T.accent:T.text2 }}>{tbl}</span>
                 <span style={{ fontSize:10,color:T.text3,fontFamily:T.mono }}>{db.tables[tbl].fields.length}c</span>
@@ -145,42 +154,34 @@ function TableNode({ node, db, onRemove, onStartDrag, onPortDown, onPortUp, conn
 
   return (
     <g transform={`translate(${node.x},${node.y})`}>
-      {/* Drop shadow */}
-      <rect x={5} y={8} width={NODE_WIDTH} height={nh} rx={13} fill="rgba(0,0,0,0.5)" />
+      <rect x={5} y={8} width={NODE_WIDTH} height={nh} rx={13} fill="rgba(0,0,0,0.3)" />
 
-      {/* Body */}
       <rect x={0} y={0} width={NODE_WIDTH} height={nh} rx={12}
         fill={T.surface}
         stroke={isSource ? dbColor : T.border2}
         strokeWidth={isSource ? 1.8 : 1}
       />
 
-      {/* Header bg */}
       <rect x={0} y={0} width={NODE_WIDTH} height={NODE_HEADER_H} rx={12} fill={T.surface2} />
       <rect x={0} y={NODE_HEADER_H - 12} width={NODE_WIDTH} height={12} fill={T.surface2} />
       <line x1={0} y1={NODE_HEADER_H} x2={NODE_WIDTH} y2={NODE_HEADER_H} stroke={T.border} strokeWidth={1} />
 
-      {/* DB color dot */}
       <circle cx={16} cy={NODE_HEADER_H / 2} r={4.5} fill={dbColor}
-        style={{ filter:`drop-shadow(0 0 5px ${dbColor})` }} />
+        style={{ filter:`drop-shadow(0 0 4px ${dbColor})` }} />
 
-      {/* Table name */}
       <text x={30} y={NODE_HEADER_H / 2 + 1}
         dominantBaseline="middle" fill={T.text}
-        fontSize={13} fontWeight={700} fontFamily={T.sans}>{node.id}</text>
+        fontSize={13} fontWeight={600} fontFamily={T.sans}>{node.id}</text>
 
-      {/* Col count badge */}
       <rect x={NODE_WIDTH - 50} y={12} width={38} height={16} rx={4} fill={T.bg} />
       <text x={NODE_WIDTH - 31} y={20} textAnchor="middle" dominantBaseline="middle"
         fill={T.text3} fontSize={9.5} fontFamily={T.mono}>{tableInfo.fields.length} cols</text>
 
-      {/* Drag handle (invisible, over header) */}
       <rect x={0} y={0} width={NODE_WIDTH - 28} height={NODE_HEADER_H} rx={12}
         fill="transparent" style={{ cursor:"move" }}
         onMouseDown={e => { e.stopPropagation(); onStartDrag(e, node.id); }}
       />
 
-      {/* Remove button */}
       <rect x={NODE_WIDTH - 24} y={NODE_HEADER_H / 2 - 10} width={20} height={20} rx={5}
         fill="transparent" style={{ cursor:"pointer" }}
         onMouseEnter={e => e.currentTarget.setAttribute("fill", T.red)}
@@ -191,30 +192,25 @@ function TableNode({ node, db, onRemove, onStartDrag, onPortDown, onPortUp, conn
         textAnchor="middle" dominantBaseline="middle"
         fill={T.text3} fontSize={10} style={{ pointerEvents:"none" }}>✕</text>
 
-      {/* Fields */}
       {tableInfo.fields.map((field, i) => {
         const fy = NODE_HEADER_H + 4 + i * FIELD_H;
         const cy = fy + FIELD_H / 2;
         return (
           <g key={field.name}>
-            {/* Row hover */}
             <rect x={0} y={fy} width={NODE_WIDTH} height={FIELD_H} fill="transparent"
               onMouseEnter={e => e.currentTarget.setAttribute("fill", T.surface3)}
               onMouseLeave={e => e.currentTarget.setAttribute("fill", "transparent")} />
 
-            {/* Type tag */}
             <rect x={10} y={fy + 7} width={38} height={16} rx={3} fill={T.bg} stroke={T.border} strokeWidth={0.8} />
             <text x={29} y={fy + 15} textAnchor="middle" dominantBaseline="middle"
               fill={T.text3} fontSize={9} fontFamily={T.mono}>{field.type}</text>
 
-            {/* Field name */}
             <text x={54} y={cy} dominantBaseline="middle"
               fill={T.text2} fontSize={12} fontFamily={T.mono}>{field.name}</text>
 
             {field.pk && <text x={NODE_WIDTH - 24} y={cy} dominantBaseline="middle" fontSize={11}>🔑</text>}
             {field.fk && <text x={NODE_WIDTH - 24} y={cy} dominantBaseline="middle" fontSize={11}>🔗</text>}
 
-            {/* LEFT PORT */}
             <circle cx={0} cy={cy} r={6}
               fill={T.surface3} stroke={T.border2} strokeWidth={1.5}
               style={{ cursor:"crosshair", transition:"r 0.1s" }}
@@ -224,7 +220,6 @@ function TableNode({ node, db, onRemove, onStartDrag, onPortDown, onPortUp, conn
               onMouseLeave={e => { e.currentTarget.setAttribute("fill", T.surface3); e.currentTarget.setAttribute("stroke", T.border2); e.currentTarget.setAttribute("r", "6"); }}
             />
 
-            {/* RIGHT PORT */}
             <circle cx={NODE_WIDTH} cy={cy} r={6}
               fill={T.surface3} stroke={T.border2} strokeWidth={1.5}
               style={{ cursor:"crosshair" }}
@@ -236,6 +231,22 @@ function TableNode({ node, db, onRemove, onStartDrag, onPortDown, onPortUp, conn
           </g>
         );
       })}
+    </g>
+  );
+}
+
+// ─── DROP GHOST OVERLAY ───────────────────────────────────────────────────────
+function DropGhost({ x, y, tableId, dbKey }) {
+  if (!tableId) return null;
+  const db = DB_SOURCES[dbKey];
+  const nh = nodeHeight(tableId, dbKey);
+  return (
+    <g transform={`translate(${x},${y})`} style={{ pointerEvents:"none" }}>
+      <rect x={0} y={0} width={NODE_WIDTH} height={nh} rx={12}
+        fill={T.accentDim} stroke={T.accent} strokeWidth={2} strokeDasharray="6 3" opacity={0.85}/>
+      <circle cx={16} cy={NODE_HEADER_H / 2} r={4.5} fill={db.color} opacity={0.7}/>
+      <text x={30} y={NODE_HEADER_H / 2 + 1} dominantBaseline="middle"
+        fill={T.text} fontSize={13} fontWeight={600} fontFamily={T.sans} opacity={0.8}>{tableId}</text>
     </g>
   );
 }
@@ -271,14 +282,14 @@ function SqlPanel({ nodes, edges }) {
   };
 
   return (
-    <div style={{ background:T.bg,border:`1px solid ${T.border}`,borderRadius:10,overflow:"hidden",marginBottom:18 }}>
+    <div style={{ background:T.bg,border:`1px solid ${T.border}`,borderRadius:8,overflow:"hidden",marginBottom:18 }}>
       <div style={{ padding:"8px 12px",background:T.surface2,borderBottom:`1px solid ${T.border}`,display:"flex",alignItems:"center",gap:6 }}>
         {[T.red, T.amber, T.green].map(c => <div key={c} style={{ width:8,height:8,borderRadius:"50%",background:c }}/>)}
-        <span style={{ marginLeft:"auto",fontFamily:T.mono,fontSize:10,color:T.text3,background:T.border,padding:"2px 7px",borderRadius:3 }}>SQL</span>
+        <span style={{ marginLeft:"auto",fontFamily:T.mono,fontSize:10,color:T.text3,background:T.border,padding:"2px 7px",borderRadius:4 }}>SQL</span>
       </div>
       <div style={{ padding:14,fontFamily:T.mono,fontSize:11.5,lineHeight:1.85,color:T.text,whiteSpace:"pre",overflowX:"auto",minHeight:110 }}>{lines}</div>
       <div style={{ padding:"8px 12px",background:T.surface2,borderTop:`1px solid ${T.border}` }}>
-        <button onClick={copy} style={{ padding:"5px 12px",borderRadius:6,fontSize:12,fontWeight:600,cursor:"pointer",border:`1px solid ${T.border2}`,background:"transparent",color:copied?T.green:T.text2,fontFamily:T.sans,transition:"all 0.15s" }}>
+        <button onClick={copy} style={{ padding:"5px 12px",borderRadius:6,fontSize:12,fontWeight:500,cursor:"pointer",border:`1px solid ${T.border2}`,background:"transparent",color:copied?T.green:T.text2,fontFamily:T.sans,transition:"all 0.15s" }}>
           {copied ? "✓ Copied" : "⎘ Copy"}
         </button>
       </div>
@@ -296,7 +307,7 @@ function JoinsPanel({ edges, onChangeType, onRemove }) {
   return (
     <div>
       {edges.map(edge => (
-        <div key={edge.id} style={{ background:T.bg,border:`1px solid ${T.border}`,borderRadius:10,padding:12,marginBottom:10,position:"relative",overflow:"hidden" }}>
+        <div key={edge.id} style={{ background:T.bg,border:`1px solid ${T.border}`,borderRadius:8,padding:12,marginBottom:10,position:"relative",overflow:"hidden" }}>
           <div style={{ position:"absolute",left:0,top:0,bottom:0,width:3,background:edgeColor(edge.type) }}/>
           <div style={{ display:"flex",alignItems:"center",gap:8,marginBottom:8 }}>
             <span style={{ fontSize:10,fontFamily:T.mono,color:edgeColor(edge.type),background:`${edgeColor(edge.type)}18`,border:`1px solid ${edgeColor(edge.type)}40`,padding:"2px 8px",borderRadius:4 }}>{edge.type} JOIN</span>
@@ -345,7 +356,7 @@ function FilterEditor({ nodes }) {
         </div>
       ))}
       <button onClick={() => setFilters(p => [...p, { id:uid(),col:"",op:"=",val:"" }])}
-        style={{ width:"100%",padding:"7px",borderRadius:7,fontSize:12,fontWeight:600,cursor:"pointer",border:`1px dashed ${T.accent}40`,background:T.accentDim,color:T.accent,fontFamily:T.sans,marginTop:4 }}>
+        style={{ width:"100%",padding:"7px",borderRadius:6,fontSize:12,fontWeight:500,cursor:"pointer",border:`1px dashed ${T.accent}40`,background:T.accentDim,color:T.accent,fontFamily:T.sans,marginTop:4 }}>
         + Add Filter
       </button>
     </div>
@@ -358,25 +369,27 @@ export default function QueryBuilder() {
   const [edges,     setEdges]     = useState(INITIAL_EDGES);
   const [activeTab, setActiveTab] = useState("sql");
 
-  // Viewport state
   const [scale, setScale] = useState(1);
   const [pan,   setPan]   = useState({ x: 0, y: 0 });
 
-  // Connection dragging
-  const [conn,      setConn]      = useState(null); // { tableId, fieldName, side }
+  const [conn,      setConn]      = useState(null);
   const [connMouse, setConnMouse] = useState({ x:0, y:0 });
+
+  // ── Drag-from-sidebar state ──
+  const [draggingTable, setDraggingTable] = useState(null); // { tableId, dbKey, offsetX, offsetY }
+  const [dropGhost,     setDropGhost]     = useState(null); // { x, y }
+  const [isDragOver,    setIsDragOver]    = useState(false);
 
   const svgRef  = useRef(null);
   const dragRef = useRef(null);
-  // Live refs so event handlers always see fresh values
   const scaleRef = useRef(scale);
   const panRef   = useRef(pan);
   const nodesRef = useRef(nodes);
+
   useEffect(() => { scaleRef.current = scale; }, [scale]);
   useEffect(() => { panRef.current   = pan;   }, [pan]);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
 
-  // ── Screen → Canvas coords ──
   const toCanvas = useCallback((sx, sy) => {
     const rect = svgRef.current.getBoundingClientRect();
     return {
@@ -385,7 +398,6 @@ export default function QueryBuilder() {
     };
   }, []);
 
-  // ── ZOOM ──
   const applyZoom = useCallback((factor, pivotSx, pivotSy) => {
     setScale(prev => {
       const next = Math.max(0.2, Math.min(3, prev * factor));
@@ -404,7 +416,6 @@ export default function QueryBuilder() {
     applyZoom(dir > 0 ? 1.2 : 1/1.2, rect.width/2, rect.height/2);
   };
 
-  // Wheel zoom
   const handleWheel = useCallback(e => {
     e.preventDefault();
     const rect = svgRef.current.getBoundingClientRect();
@@ -418,22 +429,89 @@ export default function QueryBuilder() {
     return () => el.removeEventListener("wheel", handleWheel);
   }, [handleWheel]);
 
-  // ── ADD TABLE ──
-  const addTable = (name, dbKey) => {
+  const addTable = useCallback((name, dbKey, canvasX, canvasY) => {
     if (nodesRef.current.find(n => n.id === name)) return;
-    const rect  = svgRef.current?.getBoundingClientRect();
-    const cx    = rect ? (rect.width  / 2 - panRef.current.x) / scaleRef.current : 200;
-    const cy    = rect ? (rect.height / 2 - panRef.current.y) / scaleRef.current : 200;
-    const off   = nodesRef.current.length * 22;
-    setNodes(p => [...p, { id:name, db:dbKey, x:cx - NODE_WIDTH/2 + off, y:cy - 80 + off }]);
-  };
+    let x, y;
+    if (canvasX !== undefined && canvasY !== undefined) {
+      x = canvasX - NODE_WIDTH / 2;
+      y = canvasY - NODE_HEADER_H / 2;
+    } else {
+      const rect = svgRef.current?.getBoundingClientRect();
+      const cx   = rect ? (rect.width  / 2 - panRef.current.x) / scaleRef.current : 200;
+      const cy   = rect ? (rect.height / 2 - panRef.current.y) / scaleRef.current : 200;
+      const off  = nodesRef.current.length * 22;
+      x = cx - NODE_WIDTH / 2 + off;
+      y = cy - 80 + off;
+    }
+    setNodes(p => [...p, { id:name, db:dbKey, x, y }]);
+  }, []);
 
   const removeNode = (id) => {
     setNodes(p => p.filter(n => n.id !== id));
     setEdges(p => p.filter(e => e.from !== id && e.to !== id));
   };
 
-  // ── DRAG: NODE or PAN ──
+  // ── Sidebar drag handlers ──
+  const handleSidebarDragStart = useCallback((e, tableId, dbKey) => {
+    // Store what we're dragging
+    setDraggingTable({ tableId, dbKey });
+    // Custom drag image — small ghost pill
+    const ghost = document.createElement("div");
+    ghost.textContent = tableId;
+    ghost.style.cssText = `position:fixed;top:-100px;left:-100px;padding:6px 14px;background:${T.surface2};border:1px solid ${T.accent};border-radius:8px;color:${T.text};font-family:${T.mono};font-size:13px;white-space:nowrap;pointer-events:none;box-shadow:0 4px 20px rgba(59,130,246,0.3);`;
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2);
+    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData("text/plain", JSON.stringify({ tableId, dbKey }));
+    setTimeout(() => document.body.removeChild(ghost), 0);
+  }, []);
+
+  const handleCanvasDragOver = useCallback((e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setIsDragOver(true);
+    const cp = toCanvas(e.clientX, e.clientY);
+    setDropGhost({ x: cp.x - NODE_WIDTH / 2, y: cp.y - NODE_HEADER_H / 2 });
+  }, [toCanvas]);
+
+  const handleCanvasDragLeave = useCallback((e) => {
+    // Only clear if leaving the canvas entirely
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const { clientX: cx, clientY: cy } = e;
+    if (cx < rect.left || cx > rect.right || cy < rect.top || cy > rect.bottom) {
+      setIsDragOver(false);
+      setDropGhost(null);
+      setDraggingTable(null);
+    }
+  }, []);
+
+  const handleCanvasDrop = useCallback((e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    setDropGhost(null);
+
+    let data;
+    try { data = JSON.parse(e.dataTransfer.getData("text/plain")); } catch { return; }
+    const { tableId, dbKey } = data;
+    if (!tableId || !dbKey) return;
+    if (nodesRef.current.find(n => n.id === tableId)) {
+      setDraggingTable(null);
+      return;
+    }
+
+    const cp = toCanvas(e.clientX, e.clientY);
+    addTable(tableId, dbKey, cp.x, cp.y);
+    setDraggingTable(null);
+  }, [toCanvas, addTable]);
+
+  const handleCanvasDragEnd = useCallback(() => {
+    setIsDragOver(false);
+    setDropGhost(null);
+    setDraggingTable(null);
+  }, []);
+
+  // ── Canvas pan / node drag ──
   const handleSvgMouseDown = useCallback(e => {
     if (e.button !== 0) return;
     dragRef.current = { type:"pan", startX: e.clientX - panRef.current.x, startY: e.clientY - panRef.current.y };
@@ -464,7 +542,6 @@ export default function QueryBuilder() {
 
   const handleMouseUp = useCallback(() => { dragRef.current = null; }, []);
 
-  // ── PORT CONNECT ──
   const handlePortDown = useCallback((e, tableId, fieldName, side) => {
     e.stopPropagation();
     dragRef.current = null;
@@ -493,13 +570,11 @@ export default function QueryBuilder() {
     setConn(null);
   }, []);
 
-  // ── AUTO ARRANGE ──
   const autoArrange = () => {
     const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length)));
     setNodes(p => p.map((n, i) => ({ ...n, x: 80 + (i % cols) * 280, y: 80 + Math.floor(i / cols) * 250 })));
   };
 
-  // ── EDGE PATHS (canvas-space, no DOM) ──
   const edgePaths = useMemo(() => edges.map(e => {
     const fn = nodes.find(n => n.id === e.from);
     const tn = nodes.find(n => n.id === e.to);
@@ -510,7 +585,6 @@ export default function QueryBuilder() {
     return { ...e, path:bez(fp.x,fp.y,tp.x,tp.y), mx:(fp.x+tp.x)/2, my:(fp.y+tp.y)/2-10, color:edgeColor(e.type) };
   }).filter(Boolean), [edges, nodes]);
 
-  // ── LIVE CONNECTION LINE ──
   const liveConnPath = useMemo(() => {
     if (!conn) return null;
     const fn = nodes.find(n => n.id === conn.tableId);
@@ -523,85 +597,113 @@ export default function QueryBuilder() {
   }, [conn, connMouse, nodes]);
 
   const zoomPct = Math.round(scale * 100);
-  const btnStyle = (color = T.text2, bg = T.surface) => ({
+  const btnStyle = (color = T.text2) => ({
     width:36, height:36, display:"grid", placeItems:"center", borderRadius:9,
-    border:`1px solid ${T.border2}`, background:bg, color, cursor:"pointer",
+    border:`1px solid ${T.border2}`, background:T.surface, color, cursor:"pointer",
     fontSize:18, fontWeight:300, fontFamily:"monospace",
-    boxShadow:"0 2px 12px rgba(0,0,0,0.4)", transition:"all 0.15s",
+    boxShadow:"0 2px 12px rgba(0,0,0,0.2)", transition:"all 0.15s",
   });
 
   return (
-    <div style={{ display:"grid", gridTemplateRows:"52px 1fr", gridTemplateColumns:"264px 1fr 310px", height:"100vh", background:T.bg, fontFamily:T.sans, overflow:"hidden", color:T.text }}>
+    <div style={{ display:"grid", gridTemplateRows:"56px 1fr", gridTemplateColumns:"264px 1fr 310px", height:"100vh", background:T.bg, fontFamily:T.sans, overflow:"hidden", color:T.text }}>
 
       {/* ─── HEADER ─────────────────────────────────────────────────────────── */}
-      <header style={{ gridColumn:"1/-1", background:T.surface, borderBottom:`1px solid ${T.border}`, display:"flex", alignItems:"center", padding:"0 18px", gap:18, zIndex:200 }}>
-        {/* Logo */}
-        <div style={{ display:"flex",alignItems:"center",gap:9,fontWeight:800,fontSize:16,letterSpacing:"-0.5px",flexShrink:0 }}>
-          <div style={{ width:30,height:30,borderRadius:8,background:`linear-gradient(135deg,${T.accent},${T.purple})`,display:"grid",placeItems:"center",fontSize:13,color:"#000",fontWeight:900 }}>⚡</div>
-          Query<span style={{ color:T.accent }}>Forge</span>
+      <header style={{ gridColumn:"1/-1", background:T.surface, borderBottom:`1px solid ${T.border}`, display:"flex", alignItems:"center", padding:"0 20px", gap:20, zIndex:200 }}>
+        <div style={{ display:"flex",alignItems:"center",gap:10,fontWeight:700,fontSize:15,letterSpacing:"-0.3px",flexShrink:0 }}>
+          <div style={{ width:28,height:28,borderRadius:6,background:`linear-gradient(135deg,${T.accent},${T.purple})`,display:"grid",placeItems:"center",fontSize:13,color:"#fff" }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+          </div>
+          Query<span style={{ color:T.accent, fontWeight:600 }}>Forge</span>
         </div>
-        <div style={{ width:1,height:24,background:T.border,flexShrink:0 }}/>
+        <div style={{ width:1,height:20,background:T.border,flexShrink:0 }}/>
         <div style={{ fontFamily:T.mono,fontSize:12,color:T.text3,display:"flex",gap:6 }}>
           <span style={{ color:T.text3 }}>queries /</span><span style={{ color:T.text2 }}>new-query</span>
         </div>
-        <div style={{ width:1,height:24,background:T.border,flexShrink:0 }}/>
-        <div style={{ display:"flex",gap:3,background:T.bg,borderRadius:8,padding:3 }}>
+        <div style={{ width:1,height:20,background:T.border,flexShrink:0 }}/>
+        <div style={{ display:"flex",gap:3,background:T.bg,border:`1px solid ${T.border}`,borderRadius:6,padding:3 }}>
           {["Builder","Schema","History"].map(t => (
-            <button key={t} style={{ padding:"5px 13px",borderRadius:6,fontSize:12,fontWeight:600,cursor:"pointer",border:"none",fontFamily:T.sans,background:t==="Builder"?T.surface2:"transparent",color:t==="Builder"?T.text:T.text3,transition:"all 0.15s" }}>{t}</button>
+            <button key={t} style={{ padding:"5px 12px",borderRadius:4,fontSize:12,fontWeight:500,cursor:"pointer",border:"none",fontFamily:T.sans,background:t==="Builder"?T.surface2:"transparent",color:t==="Builder"?T.text:T.text3,transition:"all 0.15s" }}>{t}</button>
           ))}
         </div>
-        <div style={{ marginLeft:"auto",display:"flex",gap:8,alignItems:"center" }}>
+        <div style={{ marginLeft:"auto",display:"flex",gap:10,alignItems:"center" }}>
           <span style={{ fontFamily:T.mono,fontSize:12,color:T.text3 }}>
-            Tables: <strong style={{ color:T.accent }}>{nodes.length}</strong>
-            <span style={{ marginLeft:10 }}>Joins: <strong style={{ color:T.green }}>{edges.length}</strong></span>
+            Tables: <strong style={{ color:T.accent, fontWeight:500 }}>{nodes.length}</strong>
+            <span style={{ marginLeft:12 }}>Joins: <strong style={{ color:T.green, fontWeight:500 }}>{edges.length}</strong></span>
           </span>
           {[["ghost","↩ Undo"],["ghost","⤴ Export"],["primary","💾 Save"],["run","▶ Run"]].map(([v,l]) => (
-            <button key={l} style={{ padding:"6px 14px",borderRadius:7,fontSize:12,fontWeight:600,cursor:"pointer",border:"none",fontFamily:T.sans,display:"flex",alignItems:"center",gap:5,whiteSpace:"nowrap",
+            <button key={l} style={{ padding:"7px 14px",borderRadius:6,fontSize:12,fontWeight:500,cursor:"pointer",border:"none",fontFamily:T.sans,display:"flex",alignItems:"center",gap:5,whiteSpace:"nowrap",
               ...(v==="ghost"?{background:"transparent",color:T.text2,border:`1px solid ${T.border2}`}:{}),
-              ...(v==="primary"?{background:T.accent,color:"#000"}:{}),
-              ...(v==="run"?{background:T.green,color:"#000"}:{}) }}>{l}</button>
+              ...(v==="primary"?{background:T.surface3,color:T.text,border:`1px solid ${T.border2}`}:{}),
+              ...(v==="run"?{background:T.accent,color:"#fff"}:{}) }}>{l}</button>
           ))}
         </div>
       </header>
 
       {/* ─── SIDEBAR ────────────────────────────────────────────────────────── */}
       <aside style={{ background:T.surface,borderRight:`1px solid ${T.border}`,display:"flex",flexDirection:"column",overflow:"hidden" }}>
-        <div style={{ padding:"14px 14px 10px",borderBottom:`1px solid ${T.border}` }}>
-          <div style={{ fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",color:T.text3,marginBottom:8 }}>Data Sources</div>
-          <div style={{ display:"flex",alignItems:"center",background:T.bg,border:`1px solid ${T.border}`,borderRadius:8,padding:"7px 10px",gap:8 }}>
+        <div style={{ padding:"16px 14px 10px",borderBottom:`1px solid ${T.border}` }}>
+          <div style={{ fontSize:10,fontWeight:600,letterSpacing:1,textTransform:"uppercase",color:T.text3,marginBottom:10 }}>Data Sources</div>
+          <div style={{ display:"flex",alignItems:"center",background:T.bg,border:`1px solid ${T.border}`,borderRadius:6,padding:"8px 10px",gap:8 }}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={T.text3} strokeWidth="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
             <input style={{ background:"none",border:"none",outline:"none",color:T.text,fontSize:12,fontFamily:T.sans,width:"100%" }} placeholder="Search tables…"/>
           </div>
+          {/* Drag hint */}
+          <div style={{ marginTop:10,padding:"7px 10px",borderRadius:6,background:T.accentDim,border:`1px dashed ${T.accent}30`,display:"flex",alignItems:"center",gap:7 }}>
+            <span style={{ fontSize:13 }}>⠿</span>
+            <span style={{ fontSize:11,color:T.text3,lineHeight:1.4 }}>Drag tables onto the canvas or click to add</span>
+          </div>
         </div>
-        <div style={{ flex:1,overflowY:"auto",padding:"6px 8px",scrollbarWidth:"thin",scrollbarColor:`${T.border2} transparent` }}>
+        <div style={{ flex:1,overflowY:"auto",padding:"8px",scrollbarWidth:"thin",scrollbarColor:`${T.border2} transparent` }}>
           {Object.entries(DB_SOURCES).map(([key,db]) => (
-            <DbGroup key={key} dbKey={key} db={db} nodes={nodes} onAdd={addTable}/>
+            <DbGroup key={key} dbKey={key} db={db} nodes={nodes} onAdd={addTable} onDragStart={handleSidebarDragStart}/>
           ))}
         </div>
-        <div style={{ padding:"10px 14px",borderTop:`1px solid ${T.border}` }}>
-          <button style={{ width:"100%",padding:"7px",borderRadius:7,fontSize:12,fontWeight:600,cursor:"pointer",border:`1px solid ${T.accent}30`,background:T.accentDim,color:T.accent,fontFamily:T.sans,display:"flex",alignItems:"center",justifyContent:"center",gap:6 }}>
-            + Connect New Database
+        <div style={{ padding:"12px 14px",borderTop:`1px solid ${T.border}` }}>
+          <button style={{ width:"100%",padding:"8px",borderRadius:6,fontSize:12,fontWeight:500,cursor:"pointer",border:`1px solid ${T.accent}30`,background:T.accentDim,color:T.accent,fontFamily:T.sans,display:"flex",alignItems:"center",justifyContent:"center",gap:6 }}>
+            + Connect Database
           </button>
         </div>
       </aside>
 
       {/* ─── CANVAS ─────────────────────────────────────────────────────────── */}
-      <div style={{ position:"relative",overflow:"hidden",background:T.bg,cursor:conn?"crosshair":"default" }}>
-        {/* Dot grid */}
-        <div style={{ position:"absolute",inset:0,backgroundImage:`radial-gradient(circle at 1px 1px,${T.border} 1px,transparent 0)`,backgroundSize:"28px 28px",opacity:0.55,pointerEvents:"none" }}/>
+      <div
+        style={{ position:"relative",overflow:"hidden",background:T.bg,cursor:conn?"crosshair":"default",
+          outline: isDragOver ? `2px solid ${T.accent}` : "none",
+          outlineOffset: isDragOver ? "-3px" : "0",
+          transition:"outline 0.15s",
+        }}
+        onDragOver={handleCanvasDragOver}
+        onDragLeave={handleCanvasDragLeave}
+        onDrop={handleCanvasDrop}
+        onDragEnd={handleCanvasDragEnd}
+      >
+        <div style={{ position:"absolute",inset:0,backgroundImage:`radial-gradient(circle at 1px 1px,${T.border2} 1px,transparent 0)`,backgroundSize:"24px 24px",opacity:isDragOver?0.7:0.4,pointerEvents:"none",transition:"opacity 0.2s" }}/>
 
-        {/* Empty hint */}
-        {nodes.length === 0 && (
-          <div style={{ position:"absolute",inset:0,display:"grid",placeItems:"center",pointerEvents:"none",zIndex:1 }}>
-            <div style={{ textAlign:"center",color:T.text3 }}>
-              <div style={{ fontSize:36,marginBottom:10 }}>⊕</div>
-              <div style={{ fontSize:14,fontWeight:600,color:T.text2 }}>Click a table in the sidebar to add it</div>
-              <div style={{ fontSize:12,marginTop:4 }}>Drag header to move · Drag port dots to connect · Scroll to zoom</div>
+        {/* Drop zone hint overlay */}
+        {isDragOver && draggingTable && (
+          <div style={{ position:"absolute",inset:0,pointerEvents:"none",zIndex:50,display:"flex",alignItems:"flex-start",justifyContent:"flex-start" }}>
+            <div style={{ position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",
+              background:`${T.accent}08`,border:`1.5px dashed ${T.accent}40`,borderRadius:16,
+              padding:"18px 32px",color:T.accent,fontSize:13,fontWeight:500,fontFamily:T.mono,
+              backdropFilter:"blur(2px)", pointerEvents:"none",
+            }}>
+              Drop to place <strong>{draggingTable.tableId}</strong>
             </div>
           </div>
         )}
 
-        {/* Main SVG — viewport handles pan+zoom via a single <g> transform */}
+        {nodes.length === 0 && !isDragOver && (
+          <div style={{ position:"absolute",inset:0,display:"grid",placeItems:"center",pointerEvents:"none",zIndex:1 }}>
+            <div style={{ textAlign:"center",color:T.text3 }}>
+              <div style={{ fontSize:32,marginBottom:12 }}>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+              </div>
+              <div style={{ fontSize:14,fontWeight:500,color:T.text2 }}>Drag a table here or click to add</div>
+              <div style={{ fontSize:12,marginTop:6, color:T.text3 }}>Drag headers to position · Connect ports to join</div>
+            </div>
+          </div>
+        )}
+
         <svg ref={svgRef}
           style={{ position:"absolute",inset:0,width:"100%",height:"100%",overflow:"hidden" }}
           onMouseDown={handleSvgMouseDown}
@@ -617,34 +719,28 @@ export default function QueryBuilder() {
             ))}
           </defs>
 
-          {/* ── VIEWPORT GROUP ── */}
           <g transform={`translate(${pan.x},${pan.y}) scale(${scale})`}>
-
-            {/* Committed edges */}
             {edgePaths.map(ep => {
               const ak = ep.color===T.green?"green":ep.color===T.purple?"purple":ep.color==="#f97316"?"orange":"accent";
               return (
                 <g key={ep.id}>
-                  <path d={ep.path} fill="none" stroke={ep.color} strokeWidth={9} opacity={0.06}/>
+                  <path d={ep.path} fill="none" stroke={ep.color} strokeWidth={8} opacity={0.05}/>
                   <path d={ep.path} fill="none" stroke={ep.color} strokeWidth={2}
-                    strokeDasharray="6 4" opacity={0.8} markerEnd={`url(#arr-${ak})`}
-                    style={{ animation:"dashFlow 1.2s linear infinite" }}/>
-                  {/* Label */}
-                  <rect x={ep.mx-20} y={ep.my-10} width={40} height={18} rx={5} fill={T.surface2} stroke={ep.color} strokeWidth={0.8} opacity={0.95}/>
+                    strokeDasharray="5 4" opacity={0.7} markerEnd={`url(#arr-${ak})`}
+                    style={{ animation:"dashFlow 1.5s linear infinite" }}/>
+                  <rect x={ep.mx-22} y={ep.my-10} width={44} height={20} rx={4} fill={T.surface2} stroke={ep.color} strokeWidth={1} opacity={0.95}/>
                   <text x={ep.mx} y={ep.my+1} textAnchor="middle" dominantBaseline="middle"
-                    fill={ep.color} fontSize={9} fontFamily={T.mono}>{ep.type}</text>
+                    fill={ep.color} fontSize={9} fontWeight="500" fontFamily={T.mono}>{ep.type}</text>
                 </g>
               );
             })}
 
-            {/* Live drag line */}
             {liveConnPath && (
-              <path d={liveConnPath} fill="none" stroke={T.accent} strokeWidth={2.5}
-                strokeDasharray="5 4" opacity={0.95}
+              <path d={liveConnPath} fill="none" stroke={T.accent} strokeWidth={2}
+                strokeDasharray="5 4" opacity={0.9}
                 style={{ animation:"dashFlow 0.8s linear infinite" }}/>
             )}
 
-            {/* Table nodes */}
             {nodes.map(node => (
               <TableNode key={node.id}
                 node={node}
@@ -656,68 +752,44 @@ export default function QueryBuilder() {
                 connecting={conn}
               />
             ))}
+
+            {/* Drop ghost at cursor */}
+            {isDragOver && dropGhost && draggingTable && !nodesRef.current.find(n => n.id === draggingTable.tableId) && (
+              <DropGhost x={dropGhost.x} y={dropGhost.y} tableId={draggingTable.tableId} dbKey={draggingTable.dbKey}/>
+            )}
           </g>
         </svg>
 
-        {/* ── CANVAS TOOLBAR (top-center, screen-space) ── */}
-        <div style={{ position:"absolute",top:14,left:"50%",transform:"translateX(-50%)",background:T.surface,border:`1px solid ${T.border2}`,borderRadius:10,padding:5,display:"flex",gap:3,zIndex:100,boxShadow:"0 4px 20px rgba(0,0,0,0.5)" }}>
+        {/* Toolbar */}
+        <div style={{ position:"absolute",top:16,left:"50%",transform:"translateX(-50%)",background:T.surface,border:`1px solid ${T.border}`,borderRadius:8,padding:4,display:"flex",gap:2,zIndex:100,boxShadow:"0 4px 12px rgba(0,0,0,0.2)" }}>
           {[
             ["⊕","Auto Arrange", autoArrange],
             ["⊡","Reset View",   () => { setScale(1); setPan({x:0,y:0}); }],
             [null],
-            ["🗑","Clear",       () => { setNodes([]); setEdges([]); }],
+            ["🗑","Clear Canvas", () => { setNodes([]); setEdges([]); }],
           ].map((item, i) => {
-            if (!item[0]) return <div key={i} style={{ width:1,background:T.border,margin:"4px 2px" }}/>;
+            if (!item[0]) return <div key={i} style={{ width:1,background:T.border,margin:"4px" }}/>;
             return (
               <button key={i} title={item[1]} onClick={item[2]}
-                style={{ width:32,height:32,display:"grid",placeItems:"center",borderRadius:7,border:"none",background:"transparent",color:item[1]==="Clear"?T.red:T.text2,cursor:"pointer",fontSize:14,fontFamily:T.sans,transition:"all 0.15s" }}
-                onMouseEnter={e=>{e.currentTarget.style.background=T.surface2;e.currentTarget.style.color=item[1]==="Clear"?T.red:T.text;}}
-                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=item[1]==="Clear"?T.red:T.text2;}}
+                style={{ width:30,height:30,display:"grid",placeItems:"center",borderRadius:4,border:"none",background:"transparent",color:item[1]==="Clear Canvas"?T.red:T.text2,cursor:"pointer",fontSize:14,fontFamily:T.sans,transition:"all 0.1s" }}
+                onMouseEnter={e=>{e.currentTarget.style.background=T.surface2;e.currentTarget.style.color=item[1]==="Clear Canvas"?T.red:T.text;}}
+                onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.color=item[1]==="Clear Canvas"?T.red:T.text2;}}
               >{item[0]}</button>
             );
           })}
         </div>
 
-        {/* ── ZOOM CONTROLS (bottom-right, screen-space) ── */}
-        <div style={{ position:"absolute",bottom:20,right:20,display:"flex",flexDirection:"column",alignItems:"center",gap:6,zIndex:100 }}>
-          {/* Zoom In */}
-          <button
-            onClick={() => zoomBtn(1)}
-            title="Zoom In"
-            style={btnStyle()}
-            onMouseEnter={e=>{e.currentTarget.style.background=T.surface2;e.currentTarget.style.color=T.accent;e.currentTarget.style.borderColor=T.accent;}}
-            onMouseLeave={e=>{e.currentTarget.style.background=T.surface;e.currentTarget.style.color=T.text2;e.currentTarget.style.borderColor=T.border2;}}
-          >+</button>
-
-          {/* Zoom % indicator (click to reset) */}
-          <div
-            onClick={() => { setScale(1); setPan({x:0,y:0}); }}
-            title="Reset zoom"
-            style={{ width:36,height:36,display:"grid",placeItems:"center",borderRadius:9,border:`1px solid ${T.border2}`,background:T.surface,color:T.text3,cursor:"pointer",fontSize:10,fontFamily:T.mono,boxShadow:"0 2px 12px rgba(0,0,0,0.4)",userSelect:"none",lineHeight:1.2,textAlign:"center" }}
+        {/* Zoom controls */}
+        <div style={{ position:"absolute",bottom:24,right:24,display:"flex",flexDirection:"column",alignItems:"center",gap:6,zIndex:100 }}>
+          <button onClick={() => zoomBtn(1)} title="Zoom In" style={btnStyle()}
+            onMouseEnter={e=>{e.currentTarget.style.background=T.surface2;e.currentTarget.style.color=T.text;}}
+            onMouseLeave={e=>{e.currentTarget.style.background=T.surface;e.currentTarget.style.color=T.text2;}}>+</button>
+          <div onClick={() => { setScale(1); setPan({x:0,y:0}); }} title="Reset zoom"
+            style={{ width:36,height:36,display:"grid",placeItems:"center",borderRadius:6,border:`1px solid ${T.border2}`,background:T.surface,color:T.text3,cursor:"pointer",fontSize:10,fontFamily:T.mono,boxShadow:"0 2px 8px rgba(0,0,0,0.2)",userSelect:"none",lineHeight:1.2,textAlign:"center" }}
           >{zoomPct}<br/>%</div>
-
-          {/* Zoom Out */}
-          <button
-            onClick={() => zoomBtn(-1)}
-            title="Zoom Out"
-            style={btnStyle()}
-            onMouseEnter={e=>{e.currentTarget.style.background=T.surface2;e.currentTarget.style.color=T.accent;e.currentTarget.style.borderColor=T.accent;}}
-            onMouseLeave={e=>{e.currentTarget.style.background=T.surface;e.currentTarget.style.color=T.text2;e.currentTarget.style.borderColor=T.border2;}}
-          >−</button>
-        </div>
-
-        {/* ── STATUS BAR (bottom-center) ── */}
-        <div style={{ position:"absolute",bottom:20,left:"50%",transform:"translateX(-50%)",display:"flex",gap:8,zIndex:100 }}>
-          {[["Tables",nodes.length,T.accent],["Joins",edges.length,T.green]].map(([l,v,c]) => (
-            <div key={l} style={{ background:T.surface,border:`1px solid ${T.border2}`,borderRadius:20,padding:"5px 14px",fontSize:12,color:T.text2,display:"flex",gap:6,alignItems:"center",fontFamily:T.mono }}>
-              {l}: <strong style={{ color:c }}>{v}</strong>
-            </div>
-          ))}
-          {conn && (
-            <div style={{ background:T.accentDim,border:`1px solid ${T.accentGlow}`,borderRadius:20,padding:"5px 14px",fontSize:12,color:T.accent,fontFamily:T.mono }}>
-              ⚡ Drop on a port to connect
-            </div>
-          )}
+          <button onClick={() => zoomBtn(-1)} title="Zoom Out" style={btnStyle()}
+            onMouseEnter={e=>{e.currentTarget.style.background=T.surface2;e.currentTarget.style.color=T.text;}}
+            onMouseLeave={e=>{e.currentTarget.style.background=T.surface;e.currentTarget.style.color=T.text2;}}>−</button>
         </div>
       </div>
 
@@ -726,27 +798,27 @@ export default function QueryBuilder() {
         <div style={{ display:"flex",borderBottom:`1px solid ${T.border}` }}>
           {[["sql","SQL"],["joins","Joins"],["columns","Columns"],["filters","Filters"]].map(([key,label]) => (
             <button key={key} onClick={() => setActiveTab(key)}
-              style={{ flex:1,padding:"13px 8px",fontSize:11,fontWeight:700,color:activeTab===key?T.accent:T.text3,cursor:"pointer",border:"none",background:"transparent",fontFamily:T.sans,letterSpacing:1,textTransform:"uppercase",borderBottom:`2px solid ${activeTab===key?T.accent:"transparent"}`,marginBottom:-1,transition:"all 0.15s" }}>
+              style={{ flex:1,padding:"14px 8px",fontSize:11,fontWeight:600,color:activeTab===key?T.text:T.text3,cursor:"pointer",border:"none",background:"transparent",fontFamily:T.sans,letterSpacing:0.5,textTransform:"uppercase",borderBottom:`2px solid ${activeTab===key?T.accent:"transparent"}`,marginBottom:-1,transition:"all 0.15s" }}>
               {label}
             </button>
           ))}
         </div>
-        <div style={{ flex:1,overflowY:"auto",padding:16,scrollbarWidth:"thin",scrollbarColor:`${T.border2} transparent` }}>
+        <div style={{ flex:1,overflowY:"auto",padding:20,scrollbarWidth:"thin",scrollbarColor:`${T.border2} transparent` }}>
           {activeTab === "sql" && (
             <>
-              <div style={{ fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",color:T.text3,marginBottom:8 }}>Generated SQL</div>
+              <div style={{ fontSize:10,fontWeight:600,letterSpacing:1,textTransform:"uppercase",color:T.text3,marginBottom:10 }}>Generated SQL</div>
               <SqlPanel nodes={nodes} edges={edges}/>
-              <div style={{ fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",color:T.text3,marginBottom:8 }}>Options</div>
-              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:14 }}>
+              <div style={{ fontSize:10,fontWeight:600,letterSpacing:1,textTransform:"uppercase",color:T.text3,marginBottom:10 }}>Options</div>
+              <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16 }}>
                 {[["LIMIT","100"],["OFFSET","0"]].map(([l,v]) => (
                   <div key={l}>
-                    <div style={{ fontSize:10,color:T.text3,marginBottom:4,fontFamily:T.mono }}>{l}</div>
-                    <input defaultValue={v} style={{ width:"100%",background:T.bg,border:`1px solid ${T.border}`,borderRadius:6,padding:"6px 10px",color:T.text,fontFamily:T.mono,fontSize:12,outline:"none" }}/>
+                    <div style={{ fontSize:10,color:T.text3,marginBottom:6,fontFamily:T.mono }}>{l}</div>
+                    <input defaultValue={v} style={{ width:"100%",background:T.bg,border:`1px solid ${T.border}`,borderRadius:6,padding:"8px 10px",color:T.text,fontFamily:T.mono,fontSize:12,outline:"none" }}/>
                   </div>
                 ))}
               </div>
               {["Distinct","Explain"].map(o => (
-                <label key={o} style={{ display:"flex",alignItems:"center",gap:8,fontSize:12,color:T.text2,cursor:"pointer",marginBottom:6 }}>
+                <label key={o} style={{ display:"flex",alignItems:"center",gap:8,fontSize:12,color:T.text2,cursor:"pointer",marginBottom:8 }}>
                   <input type="checkbox" defaultChecked={o==="Distinct"} style={{ accentColor:T.accent }}/>{o} results
                 </label>
               ))}
@@ -754,7 +826,7 @@ export default function QueryBuilder() {
           )}
           {activeTab === "joins" && (
             <>
-              <div style={{ fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",color:T.text3,marginBottom:8,display:"flex",justifyContent:"space-between" }}>
+              <div style={{ fontSize:10,fontWeight:600,letterSpacing:1,textTransform:"uppercase",color:T.text3,marginBottom:10,display:"flex",justifyContent:"space-between" }}>
                 <span>Active Joins</span><span style={{ color:T.accent }}>{edges.length}</span>
               </div>
               <JoinsPanel edges={edges}
@@ -764,19 +836,19 @@ export default function QueryBuilder() {
           )}
           {activeTab === "columns" && (
             <>
-              <div style={{ fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",color:T.text3,marginBottom:8 }}>Select Columns</div>
+              <div style={{ fontSize:10,fontWeight:600,letterSpacing:1,textTransform:"uppercase",color:T.text3,marginBottom:10 }}>Select Columns</div>
               {nodes.map(n => {
                 const db = DB_SOURCES[n.db];
                 return (
-                  <div key={n.id} style={{ marginBottom:14 }}>
-                    <div style={{ fontSize:11,color:T.text3,marginBottom:5,fontFamily:T.mono,display:"flex",alignItems:"center",gap:6 }}>
+                  <div key={n.id} style={{ marginBottom:16 }}>
+                    <div style={{ fontSize:11,color:T.text3,marginBottom:8,fontFamily:T.mono,display:"flex",alignItems:"center",gap:6 }}>
                       <span style={{ color:db.color }}>●</span>{n.id}
                     </div>
                     {db.tables[n.id].fields.map(f => (
-                      <label key={f.name} style={{ display:"flex",alignItems:"center",gap:8,padding:"5px 8px",borderRadius:7,cursor:"pointer",marginBottom:2 }}>
+                      <label key={f.name} style={{ display:"flex",alignItems:"center",gap:8,padding:"6px 8px",borderRadius:6,cursor:"pointer",marginBottom:2 }}>
                         <input type="checkbox" defaultChecked style={{ accentColor:T.accent }}/>
                         <span style={{ fontFamily:T.mono,fontSize:12,color:T.text2,flex:1 }}>{f.name}</span>
-                        <span style={{ fontFamily:T.mono,fontSize:9,color:T.text3,background:T.bg,border:`1px solid ${T.border}`,padding:"1px 5px",borderRadius:3 }}>{f.type}</span>
+                        <span style={{ fontFamily:T.mono,fontSize:10,color:T.text3,background:T.bg,border:`1px solid ${T.border}`,padding:"2px 6px",borderRadius:4 }}>{f.type}</span>
                       </label>
                     ))}
                   </div>
@@ -787,25 +859,25 @@ export default function QueryBuilder() {
           )}
           {activeTab === "filters" && (
             <>
-              <div style={{ fontSize:10,fontWeight:700,letterSpacing:1.5,textTransform:"uppercase",color:T.text3,marginBottom:8 }}>WHERE Conditions</div>
+              <div style={{ fontSize:10,fontWeight:600,letterSpacing:1,textTransform:"uppercase",color:T.text3,marginBottom:10 }}>WHERE Conditions</div>
               <FilterEditor nodes={nodes}/>
             </>
           )}
         </div>
-        <div style={{ display:"flex",gap:8,padding:"12px 14px",borderTop:`1px solid ${T.border}` }}>
-          <button style={{ flex:1,padding:"8px",borderRadius:7,fontSize:12,fontWeight:700,cursor:"pointer",border:"none",background:T.green,color:"#000",fontFamily:T.sans,display:"flex",alignItems:"center",justifyContent:"center",gap:6 }}>▶ Execute Query</button>
-          <button style={{ padding:"8px 14px",borderRadius:7,fontSize:12,fontWeight:600,cursor:"pointer",border:`1px solid ${T.border2}`,background:"transparent",color:T.text2,fontFamily:T.sans }}>⎘ SQL</button>
+        <div style={{ display:"flex",gap:10,padding:"16px 20px",borderTop:`1px solid ${T.border}`,background:T.surface }}>
+          <button style={{ flex:1,padding:"10px",borderRadius:6,fontSize:13,fontWeight:600,cursor:"pointer",border:"none",background:T.accent,color:"#fff",fontFamily:T.sans,display:"flex",alignItems:"center",justifyContent:"center",gap:6 }}>▶ Execute Query</button>
         </div>
       </aside>
 
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
         @keyframes dashFlow { to { stroke-dashoffset: -10; } }
         * { box-sizing: border-box; }
-        ::-webkit-scrollbar { width:4px; height:4px; }
+        ::-webkit-scrollbar { width:6px; height:6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #243040; border-radius: 4px; }
-        select option { background: #0e1218; color: #e2eaf5; }
+        ::-webkit-scrollbar-thumb { background: #282E3E; border-radius: 6px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3A4356; }
+        select option { background: #14171F; color: #F3F4F6; }
       `}</style>
     </div>
   );
